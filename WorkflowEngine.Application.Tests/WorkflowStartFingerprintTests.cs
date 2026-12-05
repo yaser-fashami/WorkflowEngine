@@ -74,6 +74,7 @@ public sealed class WorkflowStartFingerprintTests
         new()
         {
             WorkflowDefinitionCode = "EMPLOYEE_ONBOARDING",
+            StartedByService = "sinahrm",
             BusinessType = "EmploymentContract",
             BusinessReference = "contract-123",
             CorrelationId = correlationId,
