@@ -10,13 +10,11 @@ public sealed class WorkflowStartFingerprintTests
     public void Create_ExcludesActorCorrelationAndIdempotencyMetadata()
     {
         var first = CreateCommand(
-            startedBy: Guid.NewGuid(),
             correlationId: "trace-1",
             idempotencyKey: "key-1",
             input: new { EmployeeId = 42, Department = "HR" });
         var retry = first with
         {
-            StartedBy = Guid.NewGuid(),
             CorrelationId = "trace-2",
             IdempotencyKey = "key-2"
         };
@@ -70,14 +68,12 @@ public sealed class WorkflowStartFingerprintTests
     }
 
     private static StartWorkflowCommand CreateCommand(
-        Guid? startedBy = null,
         string correlationId = "trace",
         string idempotencyKey = "key",
         object? input = null) =>
         new()
         {
             WorkflowDefinitionCode = "EMPLOYEE_ONBOARDING",
-            StartedBy = startedBy ?? Guid.NewGuid(),
             BusinessType = "EmploymentContract",
             BusinessReference = "contract-123",
             CorrelationId = correlationId,
