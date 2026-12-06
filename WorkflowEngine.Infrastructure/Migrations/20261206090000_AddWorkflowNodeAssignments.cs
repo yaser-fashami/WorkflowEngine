@@ -1,14 +1,10 @@
 using System;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
-using Workflow.Infrastructure.Persistence;
 
 #nullable disable
 
 namespace WorkflowEngine.Infrastructure.Migrations;
 
-[DbContext(typeof(WorkflowDbContext))]
-[Migration("20261206090000_AddWorkflowNodeAssignments")]
 public partial class AddWorkflowNodeAssignments : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
