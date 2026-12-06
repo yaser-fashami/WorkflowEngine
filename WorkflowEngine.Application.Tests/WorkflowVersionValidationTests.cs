@@ -89,16 +89,30 @@ public sealed class WorkflowVersionValidationTests
     }
 
     [Fact]
-    public void Publish_WithNodeThatCannotReachEnd_ShouldFail()
+    public void Publish_WithReachableCycleThatCannotReachEnd_ShouldFail()
     {
         var version = WorkflowVersion.Create(Guid.NewGuid(), 1);
         var start = WorkflowNode.Create(version.Id, "START", "Start", WorkflowNodeType.Start);
-        var task = WorkflowNode.Create(version.Id, "TASK", "Task", WorkflowNodeType.Task);
+        var firstTask = WorkflowNode.Create(version.Id, "TASK_1", "Task 1", WorkflowNodeType.Task);
+        var secondTask = WorkflowNode.Create(version.Id, "TASK_2", "Task 2", WorkflowNodeType.Task);
         var end = WorkflowNode.Create(version.Id, "END", "End", WorkflowNodeType.End);
 
-        task.AddUserAssignment(Guid.NewGuid());
-        start.AddTransition(task.Id);
-        task.AddTransition(task.Id == end.Id ? Guid.NewGuid() : task.Id); // self-loop is rejected by the entity.
+        firstTask.AddUserAssignment(Guid.NewGuid());
+        secondTask.AddUserAssignment(Guid.NewGuid());
+
+        start.AddTransition(firstTask.Id);
+        start.AddTransition(end.Id);
+        firstTask.AddTransition(secondTask.Id);
+        secondTask.AddTransition(firstTask.Id);
+
+        version.AddNode(start);
+        version.AddNode(firstTask);
+        version.AddNode(secondTask);
+        version.AddNode(end);
+
+        var exception = Assert.Throws<InvalidOperationException>(version.Publish);
+
+        Assert.Contains("cannot reach an End node", exception.Message);
     }
 
     [Fact]
