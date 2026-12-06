@@ -84,6 +84,10 @@ public sealed class WorkflowDefinition
 
     public void Publish()
     {
+        if (Status == WorkflowStatus.Archived)
+            throw new InvalidOperationException(
+                "Archived workflow cannot be published.");
+
         if (!_versions.Any())
             throw new InvalidOperationException(
                 "Workflow must have at least one version.");
