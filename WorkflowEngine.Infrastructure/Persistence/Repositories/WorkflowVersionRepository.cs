@@ -38,8 +38,9 @@ public async Task<WorkflowVersion?> GetPublishedAsync(
     return await _dbContext.WorkflowVersions
         .AsNoTracking()
         .Include(x => x.Nodes)
-            .ThenInclude(x =>
-                x.OutgoingTransitions)
+            .ThenInclude(x => x.OutgoingTransitions)
+        .Include(x => x.Nodes)
+            .ThenInclude(x => x.Assignments)
         .SingleOrDefaultAsync(
             x =>
                 x.WorkflowDefinitionId ==
