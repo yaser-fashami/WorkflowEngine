@@ -70,4 +70,18 @@ public sealed class WorkflowInstanceServiceIdentityTests
 
         Assert.Equal(performedBy, instance.CompletedBy);
     }
+
+    [Fact]
+    public void Reject_SetsRejectedStatusAndCompletionMetadata()
+    {
+        var instance = CreateInstance();
+        var rejectedBy = Guid.NewGuid();
+        instance.Start("sinahrm-api");
+
+        instance.Reject(rejectedBy);
+
+        Assert.Equal(WorkflowInstanceStatus.Rejected, instance.Status);
+        Assert.Equal(rejectedBy, instance.CompletedBy);
+        Assert.NotNull(instance.CompletedAt);
+    }
 }
