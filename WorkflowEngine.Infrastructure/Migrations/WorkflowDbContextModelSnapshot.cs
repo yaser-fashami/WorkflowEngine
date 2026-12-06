@@ -197,6 +197,22 @@ namespace WorkflowEngine.Infrastructure.Migrations
                     b.ToTable("WorkflowNodes", (string)null);
                 });
 
+            modelBuilder.Entity("Workflow.Domain.Entities.WorkflowNodeAssignment", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid?>("DepartmentId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTimeOffset?>("ModifiedAt").HasColumnType("datetimeoffset");
+                    b.Property<string>("Role").HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<int>("Type").HasColumnType("int");
+                    b.Property<DateTimeOffset?>("UpdatedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid?>("UserId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("WorkflowNodeId").HasColumnType("uniqueidentifier");
+                    b.HasKey("Id");
+                    b.HasIndex("WorkflowNodeId");
+                    b.ToTable("WorkflowNodeAssignments", (string)null);
+                });
+
             modelBuilder.Entity("Workflow.Domain.Entities.WorkflowTask", b =>
                 {
                     b.Property<Guid>("Id")
@@ -382,6 +398,15 @@ namespace WorkflowEngine.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Workflow.Domain.Entities.WorkflowNodeAssignment", b =>
+                {
+                    b.HasOne("Workflow.Domain.Entities.WorkflowNode", null)
+                        .WithMany("Assignments")
+                        .HasForeignKey("WorkflowNodeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Workflow.Domain.Entities.WorkflowTask", b =>
                 {
                     b.HasOne("Workflow.Domain.Entities.WorkflowInstance", null)
@@ -436,6 +461,7 @@ namespace WorkflowEngine.Infrastructure.Migrations
 
             modelBuilder.Entity("Workflow.Domain.Entities.WorkflowNode", b =>
                 {
+                    b.Navigation("Assignments");
                     b.Navigation("OutgoingTransitions");
                 });
 
