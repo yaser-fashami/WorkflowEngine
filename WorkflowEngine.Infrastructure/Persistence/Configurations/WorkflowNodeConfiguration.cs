@@ -24,12 +24,14 @@ public sealed class WorkflowNodeConfiguration : IEntityTypeConfiguration<Workflo
         builder.Property(x => x.Type)
             .IsRequired();
 
-        builder.HasMany(
-                x => x.OutgoingTransitions)
+        builder.HasMany(x => x.OutgoingTransitions)
             .WithOne()
-            .HasForeignKey(
-                x => x.SourceNodeId)
-            .OnDelete(
-                DeleteBehavior.Cascade);
+            .HasForeignKey(x => x.SourceNodeId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasMany(x => x.Assignments)
+            .WithOne()
+            .HasForeignKey(x => x.WorkflowNodeId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }
