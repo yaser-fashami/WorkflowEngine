@@ -115,6 +115,12 @@ public sealed class WorkflowEngine : IWorkflowEngine
                 $"Workflow definition with code '{command.WorkflowDefinitionCode}' was not found.");
         }
 
+        if (definition.Status != WorkflowStatus.Published || !definition.IsActive)
+        {
+            throw new InvalidOperationException(
+                $"Workflow definition '{command.WorkflowDefinitionCode}' is not published and active.");
+        }
+
         var version =
             await _versionRepository
                 .GetPublishedAsync(
@@ -389,11 +395,17 @@ public sealed class WorkflowEngine : IWorkflowEngine
             throw new KeyNotFoundException(
                 $"Target node '{transition.TargetNodeId}' was not found in workflow version '{version.Id}'.");
 
-        // First approver wins. A Reject action must preserve the rejected task state.
+        // A rejected task must terminate on an End node in this workflow version.
         var isRejectedAction = string.Equals(
             command.Action,
             "Reject",
             StringComparison.OrdinalIgnoreCase);
+
+        if (isRejectedAction && targetNode.Type != WorkflowNodeType.End)
+        {
+            throw new InvalidOperationException(
+                "Reject transitions must target an End node in the current workflow version.");
+        }
 
         if (isRejectedAction)
         {
