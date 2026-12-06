@@ -156,6 +156,7 @@ public sealed class WorkflowEngine : IWorkflowEngine
             startNode,
             context,
             completedBy: null,
+            isRejectedPath: false,
             cancellationToken);
 
         if (instance.Status == WorkflowInstanceStatus.Completed)
@@ -182,25 +183,24 @@ public sealed class WorkflowEngine : IWorkflowEngine
         WorkflowNode node,
         WorkflowContext context,
         Guid? completedBy,
+        bool isRejectedPath,
         CancellationToken cancellationToken)
     {
-        var transition =
-                await _transitionResolver.ResolveAsync(
+        switch (node.Type)
+        {
+            case WorkflowNodeType.Start:
+            {
+                var transition = await _transitionResolver.ResolveAsync(
                     node,
                     action: null,
                     context,
                     cancellationToken);
 
-        if (transition is null)
-        {
-            throw new InvalidOperationException(
-                $"No transition found from node " +
-                $"'{node.Code}'.");
-        }
-
-        switch (node.Type)
-        {
-            case WorkflowNodeType.Start:
+                if (transition is null)
+                {
+                    throw new InvalidOperationException(
+                        $"No transition found from start node '{node.Code}'.");
+                }
 
                 await MoveToNextNodeAsync(
                     instance,
@@ -208,35 +208,42 @@ public sealed class WorkflowEngine : IWorkflowEngine
                     transition,
                     context,
                     completedBy,
+                    isRejectedPath,
                     cancellationToken);
 
                 break;
+            }
 
             case WorkflowNodeType.Task:
-
                 await CreateTaskAsync(
                     instance,
                     node,
                     WorkflowTaskType.UserTask,
                     context,
                     cancellationToken);
-
                 break;
 
             case WorkflowNodeType.Approval:
-
                 await CreateTaskAsync(
                     instance,
                     node,
                     WorkflowTaskType.Approval,
                     context,
                     cancellationToken);
-
                 break;
 
             case WorkflowNodeType.End:
+                if (isRejectedPath)
+                {
+                    if (!completedBy.HasValue)
+                    {
+                        throw new InvalidOperationException(
+                            "A rejected workflow must have a rejecting user.");
+                    }
 
-                if (completedBy.HasValue)
+                    instance.Reject(completedBy.Value);
+                }
+                else if (completedBy.HasValue)
                 {
                     instance.Complete(completedBy.Value);
                 }
@@ -248,7 +255,6 @@ public sealed class WorkflowEngine : IWorkflowEngine
                 break;
 
             default:
-
                 throw new InvalidOperationException(
                     $"Unsupported node type: {node.Type}");
         }
@@ -383,8 +389,21 @@ public sealed class WorkflowEngine : IWorkflowEngine
             throw new KeyNotFoundException(
                 $"Target node '{transition.TargetNodeId}' was not found in workflow version '{version.Id}'.");
 
-        // First approver wins.
-        task.Complete(command.PerformedBy);
+        // First approver wins. A Reject action must preserve the rejected task state.
+        var isRejectedAction = string.Equals(
+            command.Action,
+            "Reject",
+            StringComparison.OrdinalIgnoreCase);
+
+        if (isRejectedAction)
+        {
+            task.Reject(command.PerformedBy);
+        }
+        else
+        {
+            task.Complete(command.PerformedBy);
+        }
+
         instance.MoveTo(transition.TargetNodeId);
 
         await ExecuteNodeAsync(
@@ -393,6 +412,7 @@ public sealed class WorkflowEngine : IWorkflowEngine
             targetNode,
             context,
             completedBy: command.PerformedBy,
+            isRejectedPath: isRejectedAction,
             cancellationToken);
 
         if (instance.Status == WorkflowInstanceStatus.Completed)
@@ -478,6 +498,7 @@ public sealed class WorkflowEngine : IWorkflowEngine
         WorkflowTransition transition,
         WorkflowContext context,
         Guid? completedBy,
+        bool isRejectedPath,
         CancellationToken cancellationToken)
     {
         instance.MoveTo(transition.TargetNodeId);
@@ -501,6 +522,7 @@ public sealed class WorkflowEngine : IWorkflowEngine
             targetNode,
             context,
             completedBy,
+            isRejectedPath,
             cancellationToken);
     }
 
