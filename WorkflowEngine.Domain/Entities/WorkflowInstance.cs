@@ -219,6 +219,26 @@ public sealed class WorkflowInstance : BaseEntity
         CompleteCore(completedBy: null);
     }
 
+    public void Reject(Guid performedBy)
+    {
+        if (performedBy == Guid.Empty)
+        {
+            throw new ArgumentException(
+                "Performed by user is required.",
+                nameof(performedBy));
+        }
+
+        if (Status != WorkflowInstanceStatus.Running)
+        {
+            throw new InvalidOperationException(
+                "Only running workflow instances can be rejected.");
+        }
+
+        Status = WorkflowInstanceStatus.Rejected;
+        CompletedBy = performedBy;
+        CompletedAt = DateTimeOffset.UtcNow;
+    }
+
     private void CompleteCore(Guid? completedBy)
     {
         if (Status != WorkflowInstanceStatus.Running)
