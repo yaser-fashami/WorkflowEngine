@@ -26,6 +26,10 @@ public sealed class WorkflowDbContext : DbContext
         WorkflowTransitions
         => Set<WorkflowTransition>();
 
+    public DbSet<WorkflowNodeAssignment>
+        WorkflowNodeAssignments
+        => Set<WorkflowNodeAssignment>();
+
     public DbSet<WorkflowInstance>
         WorkflowInstances
         => Set<WorkflowInstance>();
