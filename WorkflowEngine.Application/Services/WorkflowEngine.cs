@@ -455,8 +455,16 @@ public sealed class WorkflowEngine : IWorkflowEngine
                     context,
                     cancellationToken);
 
-        if (assignments.Any(assignment => assignment.Type is WorkflowAssignmentType.Role or WorkflowAssignmentType.Department))
-            throw new InvalidOperationException("Role and Department assignments are not supported in the current authorization phase.");
+        if (assignments.Count == 0 ||
+            assignments.Any(assignment =>
+                assignment.Type != WorkflowAssignmentType.User ||
+                !assignment.UserId.HasValue ||
+                assignment.UserId == Guid.Empty))
+        {
+            throw new InvalidOperationException(
+                $"Node '{node.Code}' must have at least one valid User assignment. " +
+                "Role and Department assignments are not supported in the current authorization phase.");
+        }
 
         foreach (var assignment in assignments)
         {
