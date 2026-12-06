@@ -24,6 +24,8 @@ public sealed class WorkflowVersionRepository : IWorkflowVersionRepository
             .AsNoTracking()
             .Include(x => x.Nodes)
                 .ThenInclude(x => x.OutgoingTransitions)
+            .Include(x => x.Nodes)
+                .ThenInclude(x => x.Assignments)
             .SingleOrDefaultAsync(
                 x => x.Id == id,
                 cancellationToken);
