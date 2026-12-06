@@ -1,6 +1,7 @@
 ﻿using Workflow.Domain.Common;
-using Workflow.Domain.Entities;
 using Workflow.Domain.Enums;
+
+namespace Workflow.Domain.Entities;
 
 public sealed class WorkflowNode : BaseEntity
 {
