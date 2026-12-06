@@ -74,9 +74,7 @@ public sealed class WorkflowVersionValidationTests
         var version = WorkflowVersion.Create(Guid.NewGuid(), 1);
         var start = WorkflowNode.Create(version.Id, "START", "Start", WorkflowNodeType.Start);
         var end = WorkflowNode.Create(version.Id, "END", "End", WorkflowNodeType.End);
-        var orphan = WorkflowNode.Create(version.Id, "ORPHAN", "Orphan", WorkflowNodeType.Task);
-
-        orphan.AddUserAssignment(Guid.NewGuid());
+        var orphan = WorkflowNode.Create(version.Id, "ORPHAN_END", "Orphan End", WorkflowNodeType.End);
         start.AddTransition(end.Id);
 
         version.AddNode(start);
