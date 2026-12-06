@@ -43,6 +43,19 @@ public partial class AddWorkflowNodeAssignments : Migration
             table: "WorkflowNodeAssignments",
             column: "WorkflowNodeId");
 
+        migrationBuilder.Sql("""
+            IF EXISTS (
+                SELECT [WorkflowDefinitionId]
+                FROM [WorkflowVersions]
+                WHERE [Status] = 2
+                GROUP BY [WorkflowDefinitionId]
+                HAVING COUNT(*) > 1
+            )
+            BEGIN
+                THROW 51000, 'Cannot enforce one published workflow version per definition: duplicate published versions exist.', 1;
+            END;
+            """);
+
         migrationBuilder.CreateIndex(
             name: "UX_WorkflowVersions_OnePublishedPerDefinition",
             table: "WorkflowVersions",
