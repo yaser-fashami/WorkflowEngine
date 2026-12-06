@@ -137,16 +137,8 @@ public sealed class WorkflowVersionValidationTests
     public void DefinitionArchive_ShouldDeactivateDefinition()
     {
         var definition = WorkflowDefinition.Create("ARCHIVE_TEST", "Archive test");
-        var version = CreateVersionWithApprovalGraph(assignApproval: true);
         definition.CreateVersion(1);
-        // The helper creates its own version; publish a separate valid aggregate version.
-        var aggregateVersion = definition.Versions.Single();
-        foreach (var node in version.Nodes)
-        {
-            // Nodes belong to another version and cannot be attached to this aggregate.
-            // This test exercises the archive lifecycle independently of graph persistence.
-        }
-        // Definition publication is intentionally not required to archive a draft definition.
+
         definition.Archive();
 
         Assert.Equal(WorkflowStatus.Archived, definition.Status);
