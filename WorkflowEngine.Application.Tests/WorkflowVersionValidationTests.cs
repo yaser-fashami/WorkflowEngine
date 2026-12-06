@@ -123,6 +123,20 @@ public sealed class WorkflowVersionValidationTests
     }
 
     [Fact]
+    public void WorkflowTaskReject_ShouldSetRejectedStatus()
+    {
+        var task = WorkflowTask.Create(Guid.NewGuid(), Guid.NewGuid(), WorkflowTaskType.Approval);
+        var assignedUser = Guid.NewGuid();
+        task.AssignToUser(assignedUser);
+
+        task.Reject(assignedUser);
+
+        Assert.Equal(WorkflowTaskStatus.Rejected, task.Status);
+        Assert.Equal(assignedUser, task.CompletedBy);
+        Assert.NotNull(task.CompletedAt);
+    }
+
+    [Fact]
     public void DefinitionPublish_WithoutPublishedVersion_ShouldFail()
     {
         var definition = WorkflowDefinition.Create("DRAFT_ONLY", "Draft only");
