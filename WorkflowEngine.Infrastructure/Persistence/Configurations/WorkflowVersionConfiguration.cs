@@ -42,5 +42,10 @@ public sealed class WorkflowVersionConfiguration : IEntityTypeConfiguration<Work
                 x.VersionNumber
             })
             .IsUnique();
+
+        builder.HasIndex(x => x.WorkflowDefinitionId)
+            .IsUnique()
+            .HasFilter("[Status] = 2")
+            .HasDatabaseName("UX_WorkflowVersions_OnePublishedPerDefinition");
     }
 }
