@@ -247,6 +247,10 @@ public sealed class WorkflowVersion : BaseEntity
         ValidateNodeCodes();
 
         ValidateTransitions();
+
+        ValidateAssignments();
+
+        ValidateReachability();
     }
 
     private void ValidateNodeCodes()
@@ -279,18 +283,104 @@ public sealed class WorkflowVersion : BaseEntity
 
         foreach (var node in _nodes)
         {
-            foreach (var transition
-                in node.OutgoingTransitions)
+            if (node.Type == WorkflowNodeType.End &&
+                node.OutgoingTransitions.Count > 0)
             {
-                if (!nodeIds.Contains(
-                    transition.TargetNodeId))
+                throw new InvalidOperationException(
+                    $"End node '{node.Code}' cannot have outgoing transitions.");
+            }
+
+            if (node.Type != WorkflowNodeType.End &&
+                node.OutgoingTransitions.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    $"Non-terminal node '{node.Code}' must have an outgoing transition.");
+            }
+
+            foreach (var transition in node.OutgoingTransitions)
+            {
+                if (!nodeIds.Contains(transition.TargetNodeId))
                 {
                     throw new InvalidOperationException(
-                        $"Transition '{transition.Id}' " +
-                        $"points to a node that does not " +
-                        $"exist in this workflow version.");
+                        $"Transition '{transition.Id}' points to a node outside this workflow version.");
+                }
+
+                if (string.Equals(transition.Action, "Reject", StringComparison.OrdinalIgnoreCase))
+                {
+                    var target = _nodes.Single(x => x.Id == transition.TargetNodeId);
+                    if (target.Type != WorkflowNodeType.End)
+                    {
+                        throw new InvalidOperationException(
+                            $"Reject transition from '{node.Code}' must target an End node.");
+                    }
                 }
             }
+        }
+    }
+
+    private void ValidateAssignments()
+    {
+        foreach (var node in _nodes.Where(x =>
+            x.Type is WorkflowNodeType.Task or WorkflowNodeType.Approval))
+        {
+            if (node.Assignments.Count == 0 ||
+                node.Assignments.Any(x => x.Type != WorkflowAssignmentType.User || !x.UserId.HasValue || x.UserId == Guid.Empty))
+            {
+                throw new InvalidOperationException(
+                    $"Node '{node.Code}' must have at least one valid User assignment. Role and Department assignments are not supported in this phase.");
+            }
+        }
+    }
+
+    private void ValidateReachability()
+    {
+        var start = _nodes.Single(x => x.Type == WorkflowNodeType.Start);
+        var reachable = new HashSet<Guid> { start.Id };
+        var pending = new Queue<Guid>();
+        pending.Enqueue(start.Id);
+
+        while (pending.Count > 0)
+        {
+            var currentId = pending.Dequeue();
+            var current = _nodes.Single(x => x.Id == currentId);
+
+            foreach (var transition in current.OutgoingTransitions)
+            {
+                if (reachable.Add(transition.TargetNodeId))
+                    pending.Enqueue(transition.TargetNodeId);
+            }
+        }
+
+        var unreachable = _nodes.Where(x => !reachable.Contains(x.Id)).Select(x => x.Code).ToArray();
+        if (unreachable.Length > 0)
+        {
+            throw new InvalidOperationException(
+                $"Workflow contains unreachable nodes: {string.Join(", ", unreachable)}.");
+        }
+
+        var endIds = _nodes.Where(x => x.Type == WorkflowNodeType.End).Select(x => x.Id).ToHashSet();
+        var canReachEnd = new HashSet<Guid>(endIds);
+        var changed = true;
+
+        while (changed)
+        {
+            changed = false;
+            foreach (var node in _nodes)
+            {
+                if (!canReachEnd.Contains(node.Id) &&
+                    node.OutgoingTransitions.Any(x => canReachEnd.Contains(x.TargetNodeId)))
+                {
+                    canReachEnd.Add(node.Id);
+                    changed = true;
+                }
+            }
+        }
+
+        var deadEnds = _nodes.Where(x => !canReachEnd.Contains(x.Id)).Select(x => x.Code).ToArray();
+        if (deadEnds.Length > 0)
+        {
+            throw new InvalidOperationException(
+                $"Workflow contains nodes that cannot reach an End node: {string.Join(", ", deadEnds)}.");
         }
     }
 }
