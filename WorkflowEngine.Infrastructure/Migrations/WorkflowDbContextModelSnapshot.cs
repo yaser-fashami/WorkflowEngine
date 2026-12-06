@@ -366,6 +366,11 @@ namespace WorkflowEngine.Infrastructure.Migrations
                     b.HasIndex("WorkflowDefinitionId", "VersionNumber")
                         .IsUnique();
 
+                    b.HasIndex("WorkflowDefinitionId")
+                        .IsUnique()
+                        .HasFilter("[Status] = 2")
+                        .HasDatabaseName("UX_WorkflowVersions_OnePublishedPerDefinition");
+
                     b.ToTable("WorkflowVersions", (string)null);
                 });
 
