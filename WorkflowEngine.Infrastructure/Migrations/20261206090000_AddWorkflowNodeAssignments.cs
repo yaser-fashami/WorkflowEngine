@@ -42,10 +42,35 @@ public partial class AddWorkflowNodeAssignments : Migration
             name: "IX_WorkflowNodeAssignments_WorkflowNodeId",
             table: "WorkflowNodeAssignments",
             column: "WorkflowNodeId");
+
+        migrationBuilder.CreateIndex(
+            name: "UX_WorkflowVersions_OnePublishedPerDefinition",
+            table: "WorkflowVersions",
+            column: "WorkflowDefinitionId",
+            unique: true,
+            filter: "[Status] = 2");
+
+        migrationBuilder.Sql("""
+            UPDATE definitions
+            SET [Status] = 1, [IsActive] = 1
+            FROM [WorkflowDefinitions] AS definitions
+            WHERE definitions.[Code] = N'CONTRACT_APPROVAL'
+              AND definitions.[Status] = 0
+              AND EXISTS (
+                  SELECT 1
+                  FROM [WorkflowVersions] AS versions
+                  WHERE versions.[WorkflowDefinitionId] = definitions.[Id]
+                    AND versions.[Status] = 2
+              );
+            """);
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.DropIndex(
+            name: "UX_WorkflowVersions_OnePublishedPerDefinition",
+            table: "WorkflowVersions");
+
         migrationBuilder.DropTable(name: "WorkflowNodeAssignments");
     }
 }
