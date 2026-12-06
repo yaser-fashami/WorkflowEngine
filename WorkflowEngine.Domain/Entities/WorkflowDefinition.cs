@@ -88,7 +88,12 @@ public sealed class WorkflowDefinition
             throw new InvalidOperationException(
                 "Workflow must have at least one version.");
 
+        if (!_versions.Any(x => x.IsPublished()))
+            throw new InvalidOperationException(
+                "Workflow must have a published version before it can be published.");
+
         Status = WorkflowStatus.Published;
+        IsActive = true;
 
         MarkAsModified();
     }
@@ -96,6 +101,7 @@ public sealed class WorkflowDefinition
     public void Archive()
     {
         Status = WorkflowStatus.Archived;
+        IsActive = false;
 
         MarkAsModified();
     }
