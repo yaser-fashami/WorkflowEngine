@@ -29,9 +29,5 @@ public sealed class WorkflowNodeConfiguration : IEntityTypeConfiguration<Workflo
             .HasForeignKey(x => x.SourceNodeId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        builder.HasMany(x => x.Assignments)
-            .WithOne()
-            .HasForeignKey(x => x.WorkflowNodeId)
-            .OnDelete(DeleteBehavior.Cascade);
     }
 }
