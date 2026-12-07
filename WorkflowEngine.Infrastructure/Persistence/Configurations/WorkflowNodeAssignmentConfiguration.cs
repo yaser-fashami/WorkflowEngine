@@ -15,9 +15,15 @@ public sealed class WorkflowNodeAssignmentConfiguration : IEntityTypeConfigurati
         builder.Property(x => x.WorkflowNodeId).IsRequired();
         builder.Property(x => x.Type).IsRequired();
         builder.Property(x => x.UserId);
-        builder.Property(x => x.Role).HasMaxLength(200);
+        builder.Property(x => x.Role).HasMaxLength(100);
         builder.Property(x => x.DepartmentId);
 
+        builder.HasOne<WorkflowNode>()
+            .WithMany(x => x.Assignments)
+            .HasForeignKey(x => x.WorkflowNodeId)
+            .OnDelete(DeleteBehavior.Cascade);
+
         builder.HasIndex(x => x.WorkflowNodeId);
+        builder.HasIndex(x => x.UserId);
     }
 }
