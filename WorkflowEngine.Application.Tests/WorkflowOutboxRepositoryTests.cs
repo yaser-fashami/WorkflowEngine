@@ -10,6 +10,40 @@ namespace WorkflowEngine.Application.Tests;
 public sealed class WorkflowOutboxRepositoryTests
 {
     [Fact]
+    public async Task AddAsync_PersistsWorkflowRejectedEventPayloadWithoutDocumentMetadata()
+    {
+        var options = new DbContextOptionsBuilder<WorkflowDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+
+        await using var dbContext = new WorkflowDbContext(options);
+        var repository = new WorkflowOutboxRepository(dbContext);
+        var integrationEvent = new WorkflowRejectedIntegrationEvent
+        {
+            EventId = Guid.NewGuid(),
+            WorkflowInstanceId = Guid.NewGuid(),
+            BusinessType = "EmploymentContract",
+            BusinessReference = "123",
+            RejectedAtUtc = DateTimeOffset.UtcNow,
+            RejectedByUserId = Guid.NewGuid()
+        };
+
+        await repository.AddAsync(integrationEvent, CancellationToken.None);
+        await dbContext.SaveChangesAsync();
+
+        var message = await dbContext.OutboxMessages.SingleAsync();
+        Assert.Equal(integrationEvent.EventId, message.EventId);
+        Assert.Equal("workflow.rejected.v1", message.EventType);
+
+        using var payload = JsonDocument.Parse(message.Payload);
+        Assert.Equal(integrationEvent.WorkflowInstanceId, payload.RootElement.GetProperty("workflowInstanceId").GetGuid());
+        Assert.Equal(integrationEvent.RejectedByUserId, payload.RootElement.GetProperty("rejectedByUserId").GetGuid());
+        Assert.False(payload.RootElement.TryGetProperty("documentId", out _));
+        Assert.False(payload.RootElement.TryGetProperty("documentVersion", out _));
+        Assert.False(payload.RootElement.TryGetProperty("documentHash", out _));
+    }
+
+    [Fact]
     public async Task AddAsync_PersistsWorkflowCompletedEventPayload()
     {
         var options = new DbContextOptionsBuilder<WorkflowDbContext>()
