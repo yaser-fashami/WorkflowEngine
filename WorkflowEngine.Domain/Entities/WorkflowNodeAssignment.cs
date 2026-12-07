@@ -91,6 +91,13 @@ public sealed class WorkflowNodeAssignment : BaseEntity
                 nameof(role));
         }
 
+        if (role.Length > 100)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(role),
+                "Role cannot exceed 100 characters.");
+        }
+
         return new WorkflowNodeAssignment(
             Guid.NewGuid(),
             workflowNodeId,
