@@ -203,13 +203,14 @@ namespace WorkflowEngine.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
                     b.Property<Guid?>("DepartmentId").HasColumnType("uniqueidentifier");
                     b.Property<DateTimeOffset?>("ModifiedAt").HasColumnType("datetimeoffset");
-                    b.Property<string>("Role").HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<string>("Role").HasMaxLength(100).HasColumnType("nvarchar(100)");
                     b.Property<int>("Type").HasColumnType("int");
                     b.Property<DateTimeOffset?>("UpdatedAt").HasColumnType("datetimeoffset");
                     b.Property<Guid?>("UserId").HasColumnType("uniqueidentifier");
                     b.Property<Guid>("WorkflowNodeId").HasColumnType("uniqueidentifier");
                     b.HasKey("Id");
                     b.HasIndex("WorkflowNodeId");
+                    b.HasIndex("UserId");
                     b.ToTable("WorkflowNodeAssignments", (string)null);
                 });
 
