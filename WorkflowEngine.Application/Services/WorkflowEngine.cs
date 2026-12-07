@@ -429,6 +429,8 @@ public sealed class WorkflowEngine : IWorkflowEngine
 
         if (instance.Status == WorkflowInstanceStatus.Completed)
             await EnqueueWorkflowCompletedAsync(instance, cancellationToken);
+        else if (instance.Status == WorkflowInstanceStatus.Rejected)
+            await EnqueueWorkflowRejectedAsync(instance, cancellationToken);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
@@ -562,6 +564,24 @@ public sealed class WorkflowEngine : IWorkflowEngine
             DocumentId = instance.DocumentId,
             DocumentVersion = instance.DocumentVersion,
             DocumentHash = instance.DocumentHash
+        };
+
+        return _workflowOutbox.AddAsync(integrationEvent, cancellationToken);
+    }
+
+    private Task EnqueueWorkflowRejectedAsync(WorkflowInstance instance, CancellationToken cancellationToken)
+    {
+        if (instance.CompletedAt is null || instance.CompletedBy is null || instance.CompletedBy == Guid.Empty)
+            throw new InvalidOperationException("A rejected workflow must have a rejection timestamp and rejecting user.");
+
+        var integrationEvent = new WorkflowRejectedIntegrationEvent
+        {
+            EventId = Guid.NewGuid(),
+            WorkflowInstanceId = instance.Id,
+            BusinessType = instance.BusinessType,
+            BusinessReference = instance.BusinessReference,
+            RejectedAtUtc = instance.CompletedAt.Value,
+            RejectedByUserId = instance.CompletedBy.Value
         };
 
         return _workflowOutbox.AddAsync(integrationEvent, cancellationToken);
