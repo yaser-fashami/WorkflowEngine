@@ -15,7 +15,8 @@ namespace WorkflowEngine.API.BackgroundServices;
 /// </summary>
 public sealed class WorkflowOutboxDispatcherHostedService : BackgroundService
 {
-    private const string ExpectedEventType = "workflow.completed.v1";
+    private const string CompletedEventType = "workflow.completed.v1";
+    private const string RejectedEventType = "workflow.rejected.v1";
     private static readonly int[] RetryDelaySeconds = [5, 15, 30, 60, 120, 240, 480, 900, 1800];
 
     private readonly IServiceScopeFactory _scopeFactory;
@@ -112,7 +113,8 @@ public sealed class WorkflowOutboxDispatcherHostedService : BackgroundService
 
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, _callbackUri);
+            var callbackUri = GetCallbackUri(message.EventType);
+            using var request = new HttpRequestMessage(HttpMethod.Post, callbackUri);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _bearerToken);
             request.Content = new StringContent(message.Payload, Encoding.UTF8, "application/json");
 
@@ -175,7 +177,7 @@ public sealed class WorkflowOutboxDispatcherHostedService : BackgroundService
 
     private static bool IsValidEvent(OutboxMessageClaim message)
     {
-        if (!string.Equals(message.EventType, ExpectedEventType, StringComparison.Ordinal))
+        if (message.EventType is not (CompletedEventType or RejectedEventType))
             return false;
 
         try
@@ -191,6 +193,22 @@ public sealed class WorkflowOutboxDispatcherHostedService : BackgroundService
         {
             return false;
         }
+    }
+
+    private Uri GetCallbackUri(string eventType)
+    {
+        if (eventType == CompletedEventType)
+            return _callbackUri;
+        if (eventType == RejectedEventType)
+        {
+            var builder = new UriBuilder(_callbackUri);
+            const string completedSuffix = "/completed";
+            if (!builder.Path.EndsWith(completedSuffix, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("The configured callback URL must end with /completed to route rejection callbacks.");
+            builder.Path = builder.Path[..^completedSuffix.Length] + "/rejected";
+            return builder.Uri;
+        }
+        throw new InvalidOperationException($"Unsupported workflow event type '{eventType}'.");
     }
 
     private static DateTimeOffset CalculateNextAttempt(int attemptCount, RetryConditionHeaderValue? retryAfter)
