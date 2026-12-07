@@ -17,7 +17,7 @@ public partial class AddWorkflowNodeAssignments : Migration
                 WorkflowNodeId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                 Type = table.Column<int>(type: "int", nullable: false),
                 UserId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
-                Role = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: true),
+                Role = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: true),
                 DepartmentId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
                 CreatedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
                 UpdatedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true),
@@ -38,6 +38,11 @@ public partial class AddWorkflowNodeAssignments : Migration
             name: "IX_WorkflowNodeAssignments_WorkflowNodeId",
             table: "WorkflowNodeAssignments",
             column: "WorkflowNodeId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_WorkflowNodeAssignments_UserId",
+            table: "WorkflowNodeAssignments",
+            column: "UserId");
 
         migrationBuilder.Sql("""
             IF EXISTS (
