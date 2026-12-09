@@ -227,6 +227,7 @@ public sealed class WorkflowEngine : IWorkflowEngine
                     WorkflowTaskType.UserTask,
                     context,
                     cancellationToken);
+                await EnqueueWorkflowStageChangedAsync(instance, node, cancellationToken);
                 break;
 
             case WorkflowNodeType.Approval:
@@ -236,6 +237,7 @@ public sealed class WorkflowEngine : IWorkflowEngine
                     WorkflowTaskType.Approval,
                     context,
                     cancellationToken);
+                await EnqueueWorkflowStageChangedAsync(instance, node, cancellationToken);
                 break;
 
             case WorkflowNodeType.End:
