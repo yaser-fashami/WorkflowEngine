@@ -549,7 +549,7 @@ public sealed class WorkflowEngine : IWorkflowEngine
     }
 
 
-    private Task EnqueueWorkflowCompletedAsync(WorkflowInstance instance, CancellationToken cancellationToken)
+    private Task EnqueueWorkflowStageChangedAsync(WorkflowInstance instance, WorkflowNode node, CancellationToken cancellationToken)\n    {\n        var integrationEvent = new WorkflowStageChangedIntegrationEvent\n        {\n            EventId = Guid.NewGuid(),\n            WorkflowInstanceId = instance.Id,\n            BusinessType = instance.BusinessType,\n            BusinessReference = instance.BusinessReference,\n            CurrentNodeCode = node.Code,\n            OccurredAtUtc = DateTimeOffset.UtcNow\n        };\n\n        return _workflowOutbox.AddAsync(integrationEvent, cancellationToken);\n    }\n\n    private Task EnqueueWorkflowCompletedAsync(WorkflowInstance instance, CancellationToken cancellationToken)
     {
         if (instance.CompletedAt is null)
             throw new InvalidOperationException("A completed workflow must have a completion timestamp.");
