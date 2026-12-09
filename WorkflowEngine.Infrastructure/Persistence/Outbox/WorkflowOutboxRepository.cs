@@ -10,6 +10,7 @@ public sealed class WorkflowOutboxRepository : IWorkflowOutbox
 {
     private const string WorkflowCompletedEventType = "workflow.completed.v1";
     private const string WorkflowRejectedEventType = "workflow.rejected.v1";
+    private const string WorkflowStageChangedEventType = "workflow.stage-changed.v1";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private readonly WorkflowDbContext _dbContext;
 
@@ -33,6 +34,18 @@ public sealed class WorkflowOutboxRepository : IWorkflowOutbox
         var payload = JsonSerializer.Serialize(integrationEvent, JsonOptions);
         var message = OutboxMessage.Create(integrationEvent.EventId, WorkflowRejectedEventType,
             payload, integrationEvent.RejectedAtUtc);
+        await _dbContext.OutboxMessages.AddAsync(message, cancellationToken);
+    }
+    
+    public async Task AddAsync(WorkflowStageChangedIntegrationEvent integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        if (integrationEvent.WorkflowInstanceId == Guid.Empty)
+            throw new ArgumentException("WorkflowInstanceId is required.", nameof(integrationEvent));
+        ArgumentException.ThrowIfNullOrWhiteSpace(integrationEvent.CurrentNodeCode);
+        var payload = JsonSerializer.Serialize(integrationEvent, JsonOptions);
+        var message = OutboxMessage.Create(integrationEvent.EventId, WorkflowStageChangedEventType,
+            payload, integrationEvent.OccurredAtUtc);
         await _dbContext.OutboxMessages.AddAsync(message, cancellationToken);
     }
 }
