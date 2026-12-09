@@ -200,13 +200,14 @@ public sealed class WorkflowOutboxDispatcherHostedService : BackgroundService
     {
         if (eventType == CompletedEventType)
             return _callbackUri;
-        if (eventType == RejectedEventType)
+        if (eventType is RejectedEventType or StageChangedEventType)
         {
             var builder = new UriBuilder(_callbackUri);
             const string completedSuffix = "/completed";
             if (!builder.Path.EndsWith(completedSuffix, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("The configured callback URL must end with /completed to route rejection callbacks.");
-            builder.Path = builder.Path[..^completedSuffix.Length] + "/rejected";
+                throw new InvalidOperationException("The configured callback URL must end with /completed to route workflow callbacks.");
+            var callbackSuffix = eventType == RejectedEventType ? "/rejected" : "/stage-changed";
+            builder.Path = builder.Path[..^completedSuffix.Length] + callbackSuffix;
             return builder.Uri;
         }
         throw new InvalidOperationException($"Unsupported workflow event type '{eventType}'.");
