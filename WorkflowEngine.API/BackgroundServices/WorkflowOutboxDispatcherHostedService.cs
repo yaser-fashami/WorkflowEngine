@@ -17,6 +17,7 @@ public sealed class WorkflowOutboxDispatcherHostedService : BackgroundService
 {
     private const string CompletedEventType = "workflow.completed.v1";
     private const string RejectedEventType = "workflow.rejected.v1";
+    private const string StageChangedEventType = "workflow.stage-changed.v1";
     private static readonly int[] RetryDelaySeconds = [5, 15, 30, 60, 120, 240, 480, 900, 1800];
 
     private readonly IServiceScopeFactory _scopeFactory;
@@ -177,7 +178,7 @@ public sealed class WorkflowOutboxDispatcherHostedService : BackgroundService
 
     private static bool IsValidEvent(OutboxMessageClaim message)
     {
-        if (message.EventType is not (CompletedEventType or RejectedEventType))
+        if (message.EventType is not (CompletedEventType or RejectedEventType or StageChangedEventType))
             return false;
 
         try
