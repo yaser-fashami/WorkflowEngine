@@ -1,11 +1,11 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Workflow.Api.Contracts;
 using Workflow.Application.Abstractions;
 using Workflow.Application.DTOs;
 using Workflow.Application.Commands;
-using Workflow.Application.Services;
 using static Workflow.Application.Services.WorkflowEngine;
+using Asp.Versioning;
 
 namespace Workflow.Api.Controllers;
 
@@ -58,7 +58,7 @@ public sealed class WorkflowsController : ControllerBase
         {
             return Ok(await _workflowEngine.StartAsync(command, cancellationToken));
         }
-        catch (WorkflowEngine.WorkflowIdempotencyConflictException exception)
+        catch (WorkflowIdempotencyConflictException exception)
         {
             return Conflict(new ProblemDetails
             {
