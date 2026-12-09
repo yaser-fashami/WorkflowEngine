@@ -1,8 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Data.SqlClient;
-using Workflow.Application.Abstractions;
 using Workflow.Infrastructure.Persistence;
-using Workflow.Application.Services;
 using static Workflow.Application.Services.WorkflowEngine;
 
 namespace Workflow.Infrastructure;
@@ -18,7 +16,7 @@ public class WorkflowUnitOfWork : IWorkflowUnitOfWork
         catch (DbUpdateException exception) when (IsIdempotencyViolation(exception))
         {
             foreach (var entry in _dbContext.ChangeTracker.Entries().Where(x => x.State == EntityState.Added).ToArray()) entry.State = EntityState.Detached;
-            throw new WorkflowEngine.WorkflowInstanceIdempotencyRaceException(exception);
+            throw new WorkflowInstanceIdempotencyRaceException(exception);
         }
     }
     private static bool IsIdempotencyViolation(Exception exception)
