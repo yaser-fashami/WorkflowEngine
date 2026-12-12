@@ -13,6 +13,7 @@ using Microsoft.Extensions.Options;
 using Workflow.Application.Abstractions;
 using Workflow.Application.Commands;
 using Workflow.Application.DTOs;
+using WorkflowEngine.API.BackgroundServices;
 using Xunit;
 
 namespace WorkflowEngine.API.Tests;
@@ -119,9 +120,17 @@ internal sealed class WorkflowEngineApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<IWorkflowEngine>();
             services.AddSingleton(_workflowEngine);
 
-            // The API controller tests replace the workflow service and must not start
-            // database-backed outbox/reaper hosted services.
-            services.RemoveAll<IHostedService>();
+            // Remove only database-backed application workers. Keep the host's
+            // GenericWebHostService so WebApplicationFactory can serve HTTP requests.
+            var hostedWorkers = services
+                .Where(descriptor =>
+                    descriptor.ServiceType == typeof(IHostedService) &&
+                    (descriptor.ImplementationType == typeof(WorkflowOutboxReaperHostedService) ||
+                     descriptor.ImplementationType == typeof(WorkflowOutboxDispatcherHostedService)))
+                .ToArray();
+
+            foreach (var hostedWorker in hostedWorkers)
+                services.Remove(hostedWorker);
 
             services.AddAuthentication(options =>
             {
