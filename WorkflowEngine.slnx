@@ -4,4 +4,5 @@
   <Project Path="WorkflowEngine.Domain/WorkflowEngine.Domain.csproj" />
   <Project Path="WorkflowEngine.Infrastructure/WorkflowEngine.Infrastructure.csproj" />
   <Project Path="WorkflowEngine.Application.Tests/WorkflowEngine.Application.Tests.csproj" />
+  <Project Path="WorkflowEngine.API.Tests/WorkflowEngine.API.Tests.csproj" />
 </Solution>
