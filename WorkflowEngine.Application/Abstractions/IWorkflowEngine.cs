@@ -10,6 +10,10 @@ public interface IWorkflowEngine
         StartWorkflowCommand command,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyCollection<WorkflowTaskDto>> GetTasksAsync(
+        Guid workflowInstanceId,
+        CancellationToken cancellationToken = default);
+
     Task<AuthorizationCheckDto> CheckAuthorizationAsync(
         Guid workflowInstanceId,
         Guid taskId,
