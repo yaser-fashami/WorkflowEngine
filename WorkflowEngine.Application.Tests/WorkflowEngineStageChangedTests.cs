@@ -106,6 +106,61 @@ public sealed class WorkflowEngineStageChangedTests
         Assert.Equal(3, unitOfWork.SaveChangesCalls);
     }
 
+    [Fact]
+    public async Task GetTasksAsync_ReturnsTasksWithAvailableActionsForCurrentPendingTask()
+    {
+        var actorId = Guid.NewGuid();
+        var definition = WorkflowDefinition.Create("TASK_QUERY_TEST", "Task query test");
+        var version = definition.CreateVersion(1);
+
+        var startNode = WorkflowNode.Create(version.Id, "START", "Start", WorkflowNodeType.Start);
+        var approvalNode = WorkflowNode.Create(version.Id, "MANAGER_APPROVAL", "Manager approval", WorkflowNodeType.Approval);
+        var endNode = WorkflowNode.Create(version.Id, "FINISH", "Finish", WorkflowNodeType.End);
+
+        approvalNode.AddUserAssignment(actorId);
+        startNode.AddTransition(approvalNode.Id);
+        approvalNode.AddTransition(endNode.Id, "Approve");
+        approvalNode.AddTransition(endNode.Id, "Reject");
+
+        version.AddNode(startNode);
+        version.AddNode(approvalNode);
+        version.AddNode(endNode);
+        version.Publish();
+        definition.Publish();
+
+        var instanceRepository = new FakeInstanceRepository();
+        var engine = new Workflow.Application.Services.WorkflowEngine(
+            new FakeDefinitionRepository(definition),
+            instanceRepository,
+            new WorkflowAssignmentResolver(),
+            new FakeUnitOfWork(),
+            new FakeOutbox(),
+            new AllowAssignedUserAuthorization(),
+            new FakeVersionRepository(version),
+            new FakeTransitionResolver());
+
+        var started = await engine.StartAsync(new StartWorkflowCommand
+        {
+            WorkflowDefinitionCode = definition.Code,
+            StartedByService = "sinahrm-api",
+            BusinessType = "EmploymentContract",
+            BusinessReference = "123",
+            CorrelationId = Guid.NewGuid().ToString("N"),
+            IdempotencyKey = Guid.NewGuid().ToString("N"),
+            ContractSchemaVersion = 1,
+            Input = new { }
+        }, CancellationToken.None);
+
+        var tasks = await engine.GetTasksAsync(started.Id, CancellationToken.None);
+
+        var task = Assert.Single(tasks);
+        Assert.Equal("MANAGER_APPROVAL", task.NodeCode);
+        Assert.Equal("Approval", task.Type);
+        Assert.Equal("Pending", task.Status);
+        Assert.Equal(actorId, task.AssignedUserId);
+        Assert.Equal(new[] { "Approve", "Reject" }, task.AvailableActions.OrderBy(x => x));
+    }
+
     private sealed class FakeDefinitionRepository(WorkflowDefinition definition) : IWorkflowDefinitionRepository
     {
         public Task<WorkflowDefinition?> GetByCodeAsync(string code, CancellationToken cancellationToken = default)
