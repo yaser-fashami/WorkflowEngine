@@ -81,4 +81,40 @@ public sealed class WorkflowOutboxRepositoryTests
             integrationEvent.DocumentHash,
             payload.RootElement.GetProperty("documentHash").GetString());
     }
+
+    [Fact]
+    public async Task AddAsync_PersistsWorkflowStageChangedEventPayload()
+    {
+        var options = new DbContextOptionsBuilder<WorkflowDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+
+        await using var dbContext = new WorkflowDbContext(options);
+        var repository = new WorkflowOutboxRepository(dbContext);
+        var integrationEvent = new WorkflowStageChangedIntegrationEvent
+        {
+            EventId = Guid.NewGuid(),
+            WorkflowInstanceId = Guid.NewGuid(),
+            BusinessType = "EmploymentContract",
+            BusinessReference = "123",
+            CurrentNodeCode = "SIGN",
+            OccurredAtUtc = DateTimeOffset.UtcNow
+        };
+
+        await repository.AddAsync(integrationEvent, CancellationToken.None);
+        await dbContext.SaveChangesAsync();
+
+        var message = await dbContext.OutboxMessages.SingleAsync();
+        Assert.Equal(integrationEvent.EventId, message.EventId);
+        Assert.Equal("workflow.stage-changed.v1", message.EventType);
+        Assert.Equal(0, message.AttemptCount);
+        Assert.Equal(0, (int)message.Status);
+
+        using var payload = JsonDocument.Parse(message.Payload);
+        Assert.Equal(integrationEvent.WorkflowInstanceId, payload.RootElement.GetProperty("workflowInstanceId").GetGuid());
+        Assert.Equal(integrationEvent.BusinessType, payload.RootElement.GetProperty("businessType").GetString());
+        Assert.Equal(integrationEvent.BusinessReference, payload.RootElement.GetProperty("businessReference").GetString());
+        Assert.Equal(integrationEvent.CurrentNodeCode, payload.RootElement.GetProperty("currentNodeCode").GetString());
+        Assert.Equal(integrationEvent.OccurredAtUtc, payload.RootElement.GetProperty("occurredAtUtc").GetDateTimeOffset());
+    }
 }
