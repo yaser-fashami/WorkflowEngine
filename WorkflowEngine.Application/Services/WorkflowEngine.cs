@@ -269,6 +269,70 @@ public sealed class WorkflowEngine : IWorkflowEngine
     }
 
 
+    public async Task<IReadOnlyCollection<WorkflowTaskDto>> GetTasksAsync(
+        Guid workflowInstanceId,
+        CancellationToken cancellationToken)
+    {
+        if (workflowInstanceId == Guid.Empty)
+            throw new ArgumentException("Workflow instance id is required.", nameof(workflowInstanceId));
+
+        var instance = await _instanceRepository.GetByIdWithTasksAsync(
+            workflowInstanceId,
+            cancellationToken);
+
+        if (instance is null)
+            throw new KeyNotFoundException($"Workflow instance {workflowInstanceId} was not found.");
+
+        var version = await _versionRepository.GetByIdAsync(
+            instance.WorkflowVersionId,
+            cancellationToken);
+
+        if (version is null)
+            throw new KeyNotFoundException($"Workflow version {instance.WorkflowVersionId} was not found.");
+
+        var context = BuildContext(instance);
+        var tasks = new List<WorkflowTaskDto>(instance.Tasks.Count);
+
+        foreach (var task in instance.Tasks)
+        {
+            var node = version.Nodes.SingleOrDefault(x => x.Id == task.WorkflowNodeId);
+            if (node is null)
+                throw new InvalidOperationException(
+                    $"Workflow node {task.WorkflowNodeId} for task {task.Id} was not found.");
+
+            var taskDto = task.ToDto(node);
+            var availableActions = new List<string>();
+
+            if (instance.Status == WorkflowInstanceStatus.Running &&
+                task.Status == WorkflowTaskStatus.Pending &&
+                instance.CurrentNodeId == node.Id)
+            {
+                var actionNames = node.OutgoingTransitions
+                    .Select(x => x.Action)
+                    .Where(x => !string.IsNullOrWhiteSpace(x))
+                    .Select(x => x!)
+                    .Distinct(StringComparer.OrdinalIgnoreCase);
+
+                foreach (var action in actionNames)
+                {
+                    var transition = await _transitionResolver.ResolveAsync(
+                        node,
+                        action,
+                        context,
+                        cancellationToken);
+
+                    if (transition is not null)
+                        availableActions.Add(action);
+                }
+            }
+
+            taskDto.AvailableActions = availableActions;
+            tasks.Add(taskDto);
+        }
+
+        return tasks;
+    }
+
     public async Task<AuthorizationCheckDto> CheckAuthorizationAsync(
         Guid workflowInstanceId,
         Guid taskId,
