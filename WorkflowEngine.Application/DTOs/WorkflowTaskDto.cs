@@ -85,4 +85,14 @@ public sealed class WorkflowTaskDto
         get;
         set;
     }
+
+    /// <summary>
+    /// Actions currently resolvable for this pending task. This is a UI hint only;
+    /// authorization must be checked again when an action is executed.
+    /// </summary>
+    public IReadOnlyCollection<string> AvailableActions
+    {
+        get;
+        set;
+    } = [];
 }
