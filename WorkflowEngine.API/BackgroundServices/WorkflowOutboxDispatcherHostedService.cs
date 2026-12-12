@@ -114,7 +114,7 @@ public sealed class WorkflowOutboxDispatcherHostedService : BackgroundService
 
         try
         {
-            var callbackUri = GetCallbackUri(message.EventType);
+            var callbackUri = ResolveCallbackUri(_callbackUri, message.EventType);
             using var request = new HttpRequestMessage(HttpMethod.Post, callbackUri);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _bearerToken);
             request.Content = new StringContent(message.Payload, Encoding.UTF8, "application/json");
@@ -196,13 +196,15 @@ public sealed class WorkflowOutboxDispatcherHostedService : BackgroundService
         }
     }
 
-    private Uri GetCallbackUri(string eventType)
+    internal static Uri ResolveCallbackUri(Uri callbackUri, string eventType)
     {
+        ArgumentNullException.ThrowIfNull(callbackUri);
+
         if (eventType == CompletedEventType)
-            return _callbackUri;
+            return callbackUri;
         if (eventType is RejectedEventType or StageChangedEventType)
         {
-            var builder = new UriBuilder(_callbackUri);
+            var builder = new UriBuilder(callbackUri);
             const string completedSuffix = "/completed";
             if (!builder.Path.EndsWith(completedSuffix, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("The configured callback URL must end with /completed to route workflow callbacks.");
