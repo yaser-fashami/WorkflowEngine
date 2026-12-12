@@ -78,6 +78,40 @@ public sealed class WorkflowsController : ControllerBase
         }
     }
 
+    /// <summary>Returns the tasks belonging to a workflow instance.</summary>
+    [Authorize(Policy = "WorkflowExecute")]
+    [HttpGet("{workflowInstanceId:guid}/tasks")]
+    [ProducesResponseType(typeof(IReadOnlyCollection<WorkflowTaskDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<IReadOnlyCollection<WorkflowTaskDto>>> GetTasksAsync(
+        Guid workflowInstanceId,
+        CancellationToken cancellationToken)
+    {
+        if (workflowInstanceId == Guid.Empty)
+            return BadRequest();
+
+        try
+        {
+            var tasks = await _workflowEngine.GetTasksAsync(
+                workflowInstanceId,
+                cancellationToken);
+
+            return Ok(tasks);
+        }
+        catch (KeyNotFoundException exception)
+        {
+            return NotFound(new ProblemDetails
+            {
+                Status = StatusCodes.Status404NotFound,
+                Title = "Workflow resource not found",
+                Detail = exception.Message
+            });
+        }
+    }
+
     /// <summary>Checks whether an actor may execute an action on a task.</summary>
     [Authorize(Policy = "WorkflowExecute")]
     [HttpPost("{workflowInstanceId:guid}/authorization-check")]
