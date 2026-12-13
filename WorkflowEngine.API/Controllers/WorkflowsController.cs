@@ -165,7 +165,10 @@ public sealed class WorkflowsController : ControllerBase
         [FromBody] ExecuteWorkflowActionRequest request,
         CancellationToken cancellationToken)
     {
-        if (request.ActorUserId == Guid.Empty || string.IsNullOrWhiteSpace(request.Action))
+        if (request.ActionRequestId == Guid.Empty ||
+            request.TaskId == Guid.Empty ||
+            request.ActorUserId == Guid.Empty ||
+            string.IsNullOrWhiteSpace(request.Action))
             return BadRequest();
 
         var command = new ExecuteWorkflowActionCommand(
