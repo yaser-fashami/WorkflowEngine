@@ -71,9 +71,26 @@ public sealed class WorkflowEngineStageChangedTests
         var instance = Assert.IsType<WorkflowInstance>(instanceRepository.Instance);
         var firstTask = Assert.Single(instance.Tasks);
 
-        await engine.ExecuteActionAsync(
-            new ExecuteWorkflowActionCommand(instance.Id, firstTask.Id, "Approve", actorId, Guid.NewGuid()),
+        var firstActionRequestId = Guid.NewGuid();
+        var firstActionCommand = new ExecuteWorkflowActionCommand(
+            instance.Id, firstTask.Id, "Approve", actorId, firstActionRequestId);
+
+        var firstActionResult = await engine.ExecuteActionAsync(
+            firstActionCommand,
             CancellationToken.None);
+
+        var saveChangesAfterFirstAction = unitOfWork.SaveChangesCalls;
+        var replayedActionResult = await engine.ExecuteActionAsync(
+            firstActionCommand,
+            CancellationToken.None);
+
+        Assert.Equal(firstActionResult.Id, replayedActionResult.Id);
+        Assert.Equal(saveChangesAfterFirstAction, unitOfWork.SaveChangesCalls);
+
+        await Assert.ThrowsAsync<WorkflowEngine.WorkflowActionIdempotencyConflictException>(
+            () => engine.ExecuteActionAsync(
+                firstActionCommand with { Action = "Reject" },
+                CancellationToken.None));
 
         var nextTask = Assert.Single(instance.Tasks.Where(x => x.WorkflowNodeId == nextNode.Id));
         await engine.ExecuteActionAsync(
