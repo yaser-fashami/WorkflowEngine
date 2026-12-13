@@ -52,7 +52,8 @@ public sealed class WorkflowEngineStageChangedTests
             outbox,
             new AllowAssignedUserAuthorization(),
             versionRepository,
-            new FakeTransitionResolver());
+            new FakeTransitionResolver(),
+            new FakeActionExecutionRepository());
 
         var command = new StartWorkflowCommand
         {
@@ -71,12 +72,12 @@ public sealed class WorkflowEngineStageChangedTests
         var firstTask = Assert.Single(instance.Tasks);
 
         await engine.ExecuteActionAsync(
-            new ExecuteWorkflowActionCommand(instance.Id, firstTask.Id, "Approve", actorId),
+            new ExecuteWorkflowActionCommand(instance.Id, firstTask.Id, "Approve", actorId, Guid.NewGuid()),
             CancellationToken.None);
 
         var nextTask = Assert.Single(instance.Tasks.Where(x => x.WorkflowNodeId == nextNode.Id));
         await engine.ExecuteActionAsync(
-            new ExecuteWorkflowActionCommand(instance.Id, nextTask.Id, "Approve", actorId),
+            new ExecuteWorkflowActionCommand(instance.Id, nextTask.Id, "Approve", actorId, Guid.NewGuid()),
             CancellationToken.None);
 
         Assert.Equal(instance.Id, started.Id);
@@ -137,7 +138,8 @@ public sealed class WorkflowEngineStageChangedTests
             new FakeOutbox(),
             new AllowAssignedUserAuthorization(),
             new FakeVersionRepository(version),
-            new FakeTransitionResolver());
+            new FakeTransitionResolver(),
+            new FakeActionExecutionRepository());
 
         var started = await engine.StartAsync(new StartWorkflowCommand
         {
@@ -159,6 +161,35 @@ public sealed class WorkflowEngineStageChangedTests
         Assert.Equal("Pending", task.Status);
         Assert.Equal(actorId, task.AssignedUserId);
         Assert.Equal(new[] { "Approve", "Reject" }, task.AvailableActions.OrderBy(x => x));
+    }
+
+    private sealed class FakeActionExecutionRepository : IWorkflowActionExecutionRepository
+    {
+        private readonly Dictionary<(Guid WorkflowInstanceId, Guid ActionRequestId), WorkflowActionExecutionReplay> _executions = [];
+
+        public Task<WorkflowActionExecutionReplay?> GetAsync(
+            Guid workflowInstanceId,
+            Guid actionRequestId,
+            CancellationToken cancellationToken = default)
+        {
+            _executions.TryGetValue((workflowInstanceId, actionRequestId), out var replay);
+            return Task.FromResult(replay);
+        }
+
+        public Task AddAsync(
+            Guid workflowInstanceId,
+            Guid actionRequestId,
+            Guid taskId,
+            string action,
+            Guid actorUserId,
+            string payloadFingerprint,
+            string resultJson,
+            CancellationToken cancellationToken = default)
+        {
+            _executions[(workflowInstanceId, actionRequestId)] =
+                new WorkflowActionExecutionReplay(payloadFingerprint, resultJson);
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeDefinitionRepository(WorkflowDefinition definition) : IWorkflowDefinitionRepository
