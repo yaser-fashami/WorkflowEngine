@@ -26,6 +26,7 @@ public static class DependencyInjection
         services.AddScoped<IWorkflowOutboxClaimRepository, WorkflowOutboxClaimRepository>();
         services.AddScoped<IWorkflowVersionRepository,WorkflowVersionRepository>();
         services.AddScoped<IWorkflowInstanceRepository,WorkflowInstanceRepository>();
+        services.AddScoped<IWorkflowActionExecutionRepository, WorkflowActionExecutionRepository>();
         services.AddScoped<IWorkflowDefinitionRepository,WorkflowDefinitionRepository>();
 
         return services;
