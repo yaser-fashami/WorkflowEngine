@@ -26,6 +26,8 @@ public sealed class WorkflowEngine : IWorkflowEngine
 
     private readonly IWorkflowTransitionResolver _transitionResolver;
 
+    private readonly IWorkflowActionExecutionRepository _actionExecutionRepository;
+
     public WorkflowEngine(
         IWorkflowDefinitionRepository definitionRepository,
 
@@ -41,7 +43,9 @@ public sealed class WorkflowEngine : IWorkflowEngine
 
         IWorkflowVersionRepository versionRepository,
 
-        IWorkflowTransitionResolver transitionResolver)
+        IWorkflowTransitionResolver transitionResolver,
+
+        IWorkflowActionExecutionRepository actionExecutionRepository)
     {
         _definitionRepository = definitionRepository;
 
@@ -58,6 +62,8 @@ public sealed class WorkflowEngine : IWorkflowEngine
         _versionRepository = versionRepository;
 
         _transitionResolver = transitionResolver;
+
+        _actionExecutionRepository = actionExecutionRepository;
     }
 
 
@@ -400,11 +406,27 @@ public sealed class WorkflowEngine : IWorkflowEngine
     {
         ArgumentNullException.ThrowIfNull(command);
 
+        if (command.WorkflowInstanceId == Guid.Empty)
+            throw new ArgumentException("WorkflowInstanceId is required.", nameof(command));
+        if (command.TaskId == Guid.Empty)
+            throw new ArgumentException("TaskId is required.", nameof(command));
         if (command.PerformedBy == Guid.Empty)
             throw new ArgumentException("PerformedBy is required.", nameof(command));
+        if (command.ActionRequestId == Guid.Empty)
+            throw new ArgumentException("ActionRequestId is required.", nameof(command));
+        if (string.IsNullOrWhiteSpace(command.Action) || command.Action.Length > 100)
+            throw new ArgumentException("Action is required and must not exceed 100 characters.", nameof(command));
 
-        if (string.IsNullOrWhiteSpace(command.Action))
-            throw new ArgumentException("Action is required.", nameof(command));
+        var normalizedAction = command.Action.Trim();
+        var fingerprint = CreateActionFingerprint(command, normalizedAction);
+
+        var existingExecution = await _actionExecutionRepository.GetAsync(
+            command.WorkflowInstanceId,
+            command.ActionRequestId,
+            cancellationToken);
+
+        if (existingExecution is not null)
+            return DeserializeMatchingReplay(existingExecution, fingerprint);
 
         var instance = await _instanceRepository.GetByIdWithTasksAsync(
             command.WorkflowInstanceId,
@@ -436,7 +458,6 @@ public sealed class WorkflowEngine : IWorkflowEngine
 
         var context = BuildContext(instance);
 
-        // Re-check User Assignment at execution time; a prior authorization-check is not reusable.
         var isAuthorized = await _taskAuthorizationService.CanExecuteAsync(
             task,
             command.PerformedBy,
@@ -445,42 +466,34 @@ public sealed class WorkflowEngine : IWorkflowEngine
         if (!isAuthorized)
             throw new UnauthorizedAccessException("User is not assigned to this task.");
 
-        // Resolve the requested action before mutating the task or workflow instance.
         var transition = await _transitionResolver.ResolveAsync(
             currentNode,
-            command.Action,
+            normalizedAction,
             context,
             cancellationToken);
 
         if (transition is null)
             throw new InvalidOperationException(
-                $"No valid transition found for node '{currentNode.Code}' and action '{command.Action}'.");
+                $"No valid transition found for node '{currentNode.Code}' and action '{normalizedAction}'.");
 
         var targetNode = version.Nodes.SingleOrDefault(x => x.Id == transition.TargetNodeId);
         if (targetNode is null)
             throw new KeyNotFoundException(
                 $"Target node '{transition.TargetNodeId}' was not found in workflow version '{version.Id}'.");
 
-        // A rejected task must terminate on an End node in this workflow version.
         var isRejectedAction = string.Equals(
-            command.Action,
+            normalizedAction,
             "Reject",
             StringComparison.OrdinalIgnoreCase);
 
         if (isRejectedAction && targetNode.Type != WorkflowNodeType.End)
-        {
             throw new InvalidOperationException(
                 "Reject transitions must target an End node in the current workflow version.");
-        }
 
         if (isRejectedAction)
-        {
             task.Reject(command.PerformedBy);
-        }
         else
-        {
             task.Complete(command.PerformedBy);
-        }
 
         instance.MoveTo(transition.TargetNodeId);
 
@@ -498,10 +511,73 @@ public sealed class WorkflowEngine : IWorkflowEngine
         else if (instance.Status == WorkflowInstanceStatus.Rejected)
             await EnqueueWorkflowRejectedAsync(instance, cancellationToken);
 
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        var result = instance.ToDto(version);
+        var resultJson = System.Text.Json.JsonSerializer.Serialize(result);
 
-        return instance.ToDto(version);
+        await _actionExecutionRepository.AddAsync(
+            command.WorkflowInstanceId,
+            command.ActionRequestId,
+            command.TaskId,
+            normalizedAction,
+            command.PerformedBy,
+            fingerprint,
+            resultJson,
+            cancellationToken);
+
+        try
+        {
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (WorkflowActionExecutionIdempotencyRaceException)
+        {
+            var winner = await _actionExecutionRepository.GetAsync(
+                command.WorkflowInstanceId,
+                command.ActionRequestId,
+                cancellationToken);
+
+            if (winner is null)
+                throw;
+
+            return DeserializeMatchingReplay(winner, fingerprint);
+        }
+
+        return result;
     }
+
+    private static string CreateActionFingerprint(
+        ExecuteWorkflowActionCommand command,
+        string normalizedAction)
+    {
+        var canonicalPayload = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            command.WorkflowInstanceId,
+            command.TaskId,
+            Action = normalizedAction.ToUpperInvariant(),
+            command.PerformedBy
+        });
+
+        var hash = System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(canonicalPayload));
+
+        return Convert.ToHexString(hash);
+    }
+
+    private static WorkflowInstanceDto DeserializeMatchingReplay(
+        WorkflowActionExecutionReplay replay,
+        string fingerprint)
+    {
+        if (!string.Equals(replay.PayloadFingerprint, fingerprint, StringComparison.Ordinal))
+            throw new WorkflowActionIdempotencyConflictException(
+                "ActionRequestId has already been used with a different action payload.");
+
+        return System.Text.Json.JsonSerializer.Deserialize<WorkflowInstanceDto>(replay.ResultJson)
+            ?? throw new InvalidOperationException("Stored workflow action result could not be deserialized.");
+    }
+
+    public sealed class WorkflowActionIdempotencyConflictException(string message) : Exception(message);
+
+    public sealed class WorkflowActionExecutionIdempotencyRaceException(Exception inner)
+        : Exception("Concurrent workflow action idempotency insert.", inner);
 
     private async Task CreateTaskAsync(
         WorkflowInstance instance,
