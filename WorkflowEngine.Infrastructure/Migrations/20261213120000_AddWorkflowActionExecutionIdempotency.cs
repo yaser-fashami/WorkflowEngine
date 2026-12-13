@@ -8,7 +8,7 @@ namespace WorkflowEngine.Infrastructure.Migrations;
 
 [DbContext(typeof(WorkflowDbContext))]
 [Migration("20261213120000_AddWorkflowActionExecutionIdempotency")]
-public sealed class AddWorkflowActionExecutionIdempotency : Migration
+public sealed partial class AddWorkflowActionExecutionIdempotency : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
     {
