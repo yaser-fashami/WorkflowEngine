@@ -5,6 +5,9 @@
 /// </summary>
 public sealed class ExecuteWorkflowActionRequest
 {
+    /// <summary>Stable client-generated identifier used to make this action request idempotent.</summary>
+    public required Guid ActionRequestId { get; init; }
+
     /// <summary>Identifier of the task on which the action is executed.</summary>
     public required Guid TaskId { get; init; }
 
