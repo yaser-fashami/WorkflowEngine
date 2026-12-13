@@ -16,7 +16,10 @@ public class WorkflowUnitOfWork : IWorkflowUnitOfWork
         try { await _dbContext.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateException exception) when (IsIdempotencyViolation(exception))
         {
-            foreach (var entry in _dbContext.ChangeTracker.Entries().Where(x => x.State == EntityState.Added).ToArray()) entry.State = EntityState.Detached;
+            foreach (var entry in _dbContext.ChangeTracker.Entries()
+                         .Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+                         .ToArray())
+                entry.State = EntityState.Detached;
             if (IsConstraintViolation(exception, ActionIndexName))
                 throw new Workflow.Application.Services.WorkflowEngine.WorkflowActionExecutionIdempotencyRaceException(exception);
             throw new WorkflowInstanceIdempotencyRaceException(exception);
