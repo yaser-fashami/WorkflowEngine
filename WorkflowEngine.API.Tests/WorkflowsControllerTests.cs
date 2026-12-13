@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Claims;
+using System.Text.Json;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
@@ -37,6 +38,101 @@ public sealed class WorkflowsControllerTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
         Assert.Equal("[]", body);
+    }
+
+    [Fact]
+    public async Task GetTasks_WithPopulatedTasks_SerializesAllDtoFieldsAndNullableValues()
+    {
+        var taskId = Guid.Parse("1a9d8e7f-6c5b-4a32-9d8e-7f6c5b4a3210");
+        var nodeId = Guid.Parse("2b0e9f80-7d6c-4b43-ae9f-806d7c5b4321");
+        var assignedUserId = Guid.Parse("3c1fa091-8e7d-4c54-bfa0-917e8d6c5432");
+        var departmentId = Guid.Parse("4d20b1a2-9f8e-4d65-80b1-a28f9e7d6543");
+        var completedBy = Guid.Parse("5e31c2b3-a09f-4e76-91c2-b390af8e7654");
+        var dueDate = new DateTimeOffset(2026, 12, 14, 10, 30, 0, TimeSpan.FromHours(3.5));
+        var completedAt = new DateTimeOffset(2026, 12, 13, 9, 15, 0, TimeSpan.Zero);
+
+        var fake = new FakeWorkflowEngine
+        {
+            Tasks =
+            [
+                new WorkflowTaskDto
+                {
+                    Id = taskId,
+                    WorkflowInstanceId = WorkflowInstanceId,
+                    NodeId = nodeId,
+                    NodeCode = "MANAGER_APPROVAL",
+                    NodeName = "Manager approval",
+                    Type = "Approval",
+                    Status = "Completed",
+                    AssignmentType = "User",
+                    AssignedUserId = assignedUserId,
+                    AssignedRole = "HRManager",
+                    AssignedDepartmentId = departmentId,
+                    DueDate = dueDate,
+                    CompletedAt = completedAt,
+                    CompletedBy = completedBy,
+                    AvailableActions = ["Approve", "Reject"]
+                },
+                new WorkflowTaskDto
+                {
+                    Id = Guid.NewGuid(),
+                    WorkflowInstanceId = WorkflowInstanceId,
+                    NodeId = nodeId,
+                    NodeCode = "CEO_APPROVAL",
+                    NodeName = null,
+                    Type = "Approval",
+                    Status = "Pending",
+                    AssignmentType = "User",
+                    AssignedUserId = assignedUserId,
+                    AssignedRole = null,
+                    AssignedDepartmentId = null,
+                    DueDate = null,
+                    CompletedAt = null,
+                    CompletedBy = null,
+                    AvailableActions = []
+                }
+            ]
+        };
+
+        using var factory = new WorkflowEngineApiFactory(fake);
+        using var client = CreateAuthorizedClient(factory);
+
+        var response = await client.GetAsync($"/api/v1/workflows/{WorkflowInstanceId:D}/tasks");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var tasks = document.RootElement;
+        Assert.Equal(JsonValueKind.Array, tasks.ValueKind);
+        Assert.Equal(2, tasks.GetArrayLength());
+
+        var completedTask = tasks[0];
+        Assert.Equal(taskId, completedTask.GetProperty("id").GetGuid());
+        Assert.Equal(WorkflowInstanceId, completedTask.GetProperty("workflowInstanceId").GetGuid());
+        Assert.Equal(nodeId, completedTask.GetProperty("nodeId").GetGuid());
+        Assert.Equal("MANAGER_APPROVAL", completedTask.GetProperty("nodeCode").GetString());
+        Assert.Equal("Manager approval", completedTask.GetProperty("nodeName").GetString());
+        Assert.Equal("Approval", completedTask.GetProperty("type").GetString());
+        Assert.Equal("Completed", completedTask.GetProperty("status").GetString());
+        Assert.Equal("User", completedTask.GetProperty("assignmentType").GetString());
+        Assert.Equal(assignedUserId, completedTask.GetProperty("assignedUserId").GetGuid());
+        Assert.Equal("HRManager", completedTask.GetProperty("assignedRole").GetString());
+        Assert.Equal(departmentId, completedTask.GetProperty("assignedDepartmentId").GetGuid());
+        Assert.Equal(dueDate, completedTask.GetProperty("dueDate").GetDateTimeOffset());
+        Assert.Equal(completedAt, completedTask.GetProperty("completedAt").GetDateTimeOffset());
+        Assert.Equal(completedBy, completedTask.GetProperty("completedBy").GetGuid());
+        Assert.Equal(
+            new[] { "Approve", "Reject" },
+            completedTask.GetProperty("availableActions").EnumerateArray()
+                .Select(action => action.GetString()).ToArray());
+
+        var pendingTask = tasks[1];
+        Assert.Equal(JsonValueKind.Null, pendingTask.GetProperty("nodeName").ValueKind);
+        Assert.Equal(JsonValueKind.Null, pendingTask.GetProperty("assignedRole").ValueKind);
+        Assert.Equal(JsonValueKind.Null, pendingTask.GetProperty("assignedDepartmentId").ValueKind);
+        Assert.Equal(JsonValueKind.Null, pendingTask.GetProperty("dueDate").ValueKind);
+        Assert.Equal(JsonValueKind.Null, pendingTask.GetProperty("completedAt").ValueKind);
+        Assert.Equal(JsonValueKind.Null, pendingTask.GetProperty("completedBy").ValueKind);
+        Assert.Empty(pendingTask.GetProperty("availableActions").EnumerateArray());
     }
 
     [Fact]
@@ -188,6 +284,8 @@ internal sealed class FakeWorkflowEngine : IWorkflowEngine
 {
     public bool ThrowNotFound { get; init; }
 
+    public IReadOnlyCollection<WorkflowTaskDto> Tasks { get; init; } = [];
+
     public Task<IReadOnlyCollection<WorkflowTaskDto>> GetTasksAsync(
         Guid workflowInstanceId,
         CancellationToken cancellationToken = default)
@@ -195,8 +293,7 @@ internal sealed class FakeWorkflowEngine : IWorkflowEngine
         if (ThrowNotFound)
             throw new KeyNotFoundException("Workflow instance was not found.");
 
-        return Task.FromResult<IReadOnlyCollection<WorkflowTaskDto>>(
-            Array.Empty<WorkflowTaskDto>());
+        return Task.FromResult(Tasks);
     }
 
     public Task<WorkflowInstanceDto> StartAsync(
