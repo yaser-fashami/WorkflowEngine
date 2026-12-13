@@ -4,4 +4,5 @@ public sealed record ExecuteWorkflowActionCommand(
     Guid WorkflowInstanceId,
     Guid TaskId,
     string Action,
-    Guid PerformedBy);
+    Guid PerformedBy,
+    Guid ActionRequestId);
