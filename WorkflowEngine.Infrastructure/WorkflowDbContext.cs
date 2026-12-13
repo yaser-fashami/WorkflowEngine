@@ -42,6 +42,8 @@ public sealed class WorkflowDbContext : DbContext
 
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
+    public DbSet<WorkflowActionExecution> WorkflowActionExecutions => Set<WorkflowActionExecution>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
