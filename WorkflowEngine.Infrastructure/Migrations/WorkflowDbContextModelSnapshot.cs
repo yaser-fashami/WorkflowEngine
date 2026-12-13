@@ -87,6 +87,20 @@ namespace WorkflowEngine.Infrastructure.Migrations
                     b.ToTable("WorkflowDefinitions", (string)null);
                 });
 
+            modelBuilder.Entity("Workflow.Infrastructure.Persistence.Entities.WorkflowActionExecution", b =>
+                {
+                    b.Property<Guid>("WorkflowInstanceId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("ActionRequestId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("TaskId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("Action").IsRequired().HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<Guid>("ActorUserId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("PayloadFingerprint").IsRequired().HasMaxLength(64).IsFixedLength().HasColumnType("char(64)");
+                    b.Property<string>("ResultJson").IsRequired().HasColumnType("nvarchar(max)");
+                    b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("datetimeoffset");
+                    b.HasKey("WorkflowInstanceId", "ActionRequestId").HasName("PK_WorkflowActionExecutions");
+                    b.ToTable("WorkflowActionExecutions", (string)null);
+                });
+
             modelBuilder.Entity("Workflow.Domain.Entities.WorkflowInstance", b =>
                 {
                     b.Property<Guid>("Id")
