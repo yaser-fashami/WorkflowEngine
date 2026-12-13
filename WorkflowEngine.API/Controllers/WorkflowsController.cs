@@ -125,7 +125,8 @@ public sealed class WorkflowsController : ControllerBase
         [FromBody] CheckWorkflowAuthorizationRequest request,
         CancellationToken cancellationToken)
     {
-        if (request.ActorUserId == Guid.Empty || string.IsNullOrWhiteSpace(request.Action))
+        if (request.ActionRequestId == Guid.Empty || request.TaskId == Guid.Empty ||
+            request.ActorUserId == Guid.Empty || string.IsNullOrWhiteSpace(request.Action))
             return BadRequest();
 
         try
@@ -171,7 +172,8 @@ public sealed class WorkflowsController : ControllerBase
             workflowInstanceId,
             request.TaskId,
             request.Action,
-            request.ActorUserId);
+            request.ActorUserId,
+            request.ActionRequestId);
 
         try
         {
@@ -184,6 +186,15 @@ public sealed class WorkflowsController : ControllerBase
             {
                 Status = StatusCodes.Status404NotFound,
                 Title = "Workflow resource not found",
+                Detail = exception.Message
+            });
+        }
+        catch (WorkflowActionIdempotencyConflictException exception)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Action request idempotency conflict",
                 Detail = exception.Message
             });
         }
