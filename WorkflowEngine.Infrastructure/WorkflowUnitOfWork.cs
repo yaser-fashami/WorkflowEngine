@@ -8,6 +8,7 @@ namespace Workflow.Infrastructure;
 public class WorkflowUnitOfWork : IWorkflowUnitOfWork
 {
     private const string IndexName = "UX_WorkflowInstances_BusinessScope_IdempotencyKey";
+    private const string ActionIndexName = "PK_WorkflowActionExecutions";
     private readonly WorkflowDbContext _dbContext;
     public WorkflowUnitOfWork(WorkflowDbContext dbContext) => _dbContext = dbContext;
     public async Task SaveChangesAsync(CancellationToken cancellationToken)
@@ -16,13 +17,18 @@ public class WorkflowUnitOfWork : IWorkflowUnitOfWork
         catch (DbUpdateException exception) when (IsIdempotencyViolation(exception))
         {
             foreach (var entry in _dbContext.ChangeTracker.Entries().Where(x => x.State == EntityState.Added).ToArray()) entry.State = EntityState.Detached;
+            if (IsConstraintViolation(exception, ActionIndexName))
+                throw new Workflow.Application.Services.WorkflowEngine.WorkflowActionExecutionIdempotencyRaceException(exception);
             throw new WorkflowInstanceIdempotencyRaceException(exception);
         }
     }
-    private static bool IsIdempotencyViolation(Exception exception)
+    private static bool IsIdempotencyViolation(Exception exception) =>
+        IsConstraintViolation(exception, IndexName) || IsConstraintViolation(exception, ActionIndexName);
+
+    private static bool IsConstraintViolation(Exception exception, string constraintName)
     {
         for (var current = exception; current is not null; current = current.InnerException!)
-            if (current is SqlException sql && (sql.Number == 2601 || sql.Number == 2627) && sql.Message.Contains(IndexName, StringComparison.OrdinalIgnoreCase)) return true;
+            if (current is SqlException sql && (sql.Number == 2601 || sql.Number == 2627) && sql.Message.Contains(constraintName, StringComparison.OrdinalIgnoreCase)) return true;
         return false;
     }
 }
