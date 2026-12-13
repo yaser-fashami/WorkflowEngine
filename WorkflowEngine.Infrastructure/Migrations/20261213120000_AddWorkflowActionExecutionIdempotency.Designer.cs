@@ -429,6 +429,15 @@ namespace WorkflowEngine.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Workflow.Infrastructure.Persistence.Entities.WorkflowActionExecution", b =>
+                {
+                    b.HasOne("Workflow.Domain.Entities.WorkflowInstance", null)
+                        .WithMany()
+                        .HasForeignKey("WorkflowInstanceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Workflow.Domain.Entities.WorkflowTask", b =>
                 {
                     b.HasOne("Workflow.Domain.Entities.WorkflowInstance", null)
