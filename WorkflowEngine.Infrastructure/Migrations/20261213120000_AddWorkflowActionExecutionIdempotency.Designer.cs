@@ -13,7 +13,7 @@ namespace WorkflowEngine.Infrastructure.Migrations
 {
     [DbContext(typeof(WorkflowDbContext))]
     [Migration("20261213120000_AddWorkflowActionExecutionIdempotency")]
-    partial class AddWorkflowActionExecutionIdempotency
+    public sealed partial class AddWorkflowActionExecutionIdempotency
     {
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
