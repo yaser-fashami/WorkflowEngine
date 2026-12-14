@@ -87,7 +87,7 @@ public sealed class WorkflowEngineStageChangedTests
         Assert.Equal(firstActionResult.Id, replayedActionResult.Id);
         Assert.Equal(saveChangesAfterFirstAction, unitOfWork.SaveChangesCalls);
 
-        await Assert.ThrowsAsync<WorkflowEngine.WorkflowActionIdempotencyConflictException>(
+        await Assert.ThrowsAsync<Workflow.Application.Services.WorkflowEngine.WorkflowActionIdempotencyConflictException>(
             () => engine.ExecuteActionAsync(
                 firstActionCommand with { Action = "Reject" },
                 CancellationToken.None));
