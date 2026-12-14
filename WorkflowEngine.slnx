@@ -5,4 +5,5 @@
   <Project Path="WorkflowEngine.Infrastructure/WorkflowEngine.Infrastructure.csproj" />
   <Project Path="WorkflowEngine.Application.Tests/WorkflowEngine.Application.Tests.csproj" />
   <Project Path="WorkflowEngine.API.Tests/WorkflowEngine.API.Tests.csproj" />
+  <Project Path="WorkflowEngine.Integration.Tests/WorkflowEngine.Integration.Tests.csproj" />
 </Solution>
