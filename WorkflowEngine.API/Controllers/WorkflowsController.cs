@@ -125,8 +125,9 @@ public sealed class WorkflowsController : ControllerBase
         [FromBody] CheckWorkflowAuthorizationRequest request,
         CancellationToken cancellationToken)
     {
-        if (request.ActionRequestId == Guid.Empty || request.TaskId == Guid.Empty ||
-            request.ActorUserId == Guid.Empty || string.IsNullOrWhiteSpace(request.Action))
+        if (request.TaskId == Guid.Empty ||
+            request.ActorUserId == Guid.Empty ||
+            string.IsNullOrWhiteSpace(request.Action))
             return BadRequest();
 
         try
