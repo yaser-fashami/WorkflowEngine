@@ -112,7 +112,7 @@ public sealed class WorkflowActionIdempotencySqlServerTests
                 await dbContext.OutboxMessages.CountAsync());
             Assert.Equal(WorkflowTaskStatus.Completed, task.Status);
 
-            await Assert.ThrowsAsync<WorkflowEngine.WorkflowActionIdempotencyConflictException>(
+            await Assert.ThrowsAsync<Workflow.Application.Services.WorkflowEngine.WorkflowActionIdempotencyConflictException>(
                 () => engine.ExecuteActionAsync(
                     command with { Action = "Reject" },
                     CancellationToken.None));
