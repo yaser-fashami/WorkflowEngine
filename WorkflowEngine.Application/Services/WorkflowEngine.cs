@@ -579,6 +579,9 @@ public sealed class WorkflowEngine : IWorkflowEngine
     public sealed class WorkflowActionExecutionIdempotencyRaceException(Exception inner)
         : Exception("Concurrent workflow action idempotency insert.", inner);
 
+    public sealed class WorkflowActionConcurrencyException(Exception inner)
+        : Exception("The workflow instance was changed by another action. Reload the workflow and retry if appropriate.", inner);
+
     private async Task CreateTaskAsync(
         WorkflowInstance instance,
         WorkflowNode node,
