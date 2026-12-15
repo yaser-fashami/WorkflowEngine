@@ -540,6 +540,22 @@ public sealed class WorkflowEngine : IWorkflowEngine
 
             return DeserializeMatchingReplay(winner, fingerprint);
         }
+        catch (WorkflowActionConcurrencyException)
+        {
+            // With the aggregate rowversion enabled, a duplicate ActionRequestId
+            // can lose on the aggregate UPDATE before the ledger INSERT is attempted.
+            // Prefer a committed ledger winner (replay/conflict) over surfacing a
+            // concurrency error; distinct request IDs have no winner and remain 409.
+            var winner = await _actionExecutionRepository.GetAsync(
+                command.WorkflowInstanceId,
+                command.ActionRequestId,
+                cancellationToken);
+
+            if (winner is null)
+                throw;
+
+            return DeserializeMatchingReplay(winner, fingerprint);
+        }
 
         return result;
     }
