@@ -14,6 +14,9 @@ public sealed class WorkflowInstanceConfiguration : IEntityTypeConfiguration<Wor
         builder.HasKey(
             x => x.Id);
 
+        // Aggregate-level optimistic concurrency token (SQL Server rowversion).
+        builder.Property<byte[]>("RowVersion").IsRowVersion();
+
         builder.Property(
                 x => x.Id)
             .ValueGeneratedNever();
