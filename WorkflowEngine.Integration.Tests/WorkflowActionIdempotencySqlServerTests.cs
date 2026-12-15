@@ -382,7 +382,7 @@ public sealed class WorkflowActionIdempotencySqlServerTests
 
             Assert.Single(outcomes.Where(x => x.ResultId.HasValue));
             var rejectedOutcome = Assert.Single(outcomes.Where(x => x.Error is not null));
-            Assert.IsType<WorkflowActionConcurrencyException>(rejectedOutcome.Error);
+            Assert.IsType<WorkflowEngine.WorkflowActionConcurrencyException>(rejectedOutcome.Error);
 
             await using var verificationContext = new WorkflowDbContext(seedOptions);
             Assert.Equal(1, await verificationContext.WorkflowActionExecutions.CountAsync(
