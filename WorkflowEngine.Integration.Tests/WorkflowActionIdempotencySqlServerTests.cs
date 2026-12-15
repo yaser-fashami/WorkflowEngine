@@ -228,11 +228,12 @@ public sealed class WorkflowActionIdempotencySqlServerTests
                 actorId,
                 actionRequestId);
 
-            async Task<Workflow.Application.DTOs.WorkflowInstanceDto> ExecuteWithOwnContextAsync()
+            async Task<Guid> ExecuteWithOwnContextAsync()
             {
                 await using var context = new WorkflowDbContext(concurrentOptions);
                 var engine = CreateEngine(context);
-                return await engine.ExecuteActionAsync(command, CancellationToken.None);
+                var result = await engine.ExecuteActionAsync(command, CancellationToken.None);
+                return result.Id;
             }
 
             var results = await Task.WhenAll(
