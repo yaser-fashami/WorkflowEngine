@@ -240,7 +240,7 @@ public sealed class WorkflowActionIdempotencySqlServerTests
                 ExecuteWithOwnContextAsync(),
                 ExecuteWithOwnContextAsync());
 
-            Assert.Equal(results[0].Id, results[1].Id);
+            Assert.Equal(results[0], results[1]);
 
             await using var verificationContext = new WorkflowDbContext(seedOptions);
 
