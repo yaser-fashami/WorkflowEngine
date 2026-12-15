@@ -202,6 +202,15 @@ public sealed class WorkflowsController : ControllerBase
                 Detail = exception.Message
             });
         }
+        catch (WorkflowActionConcurrencyException exception)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Concurrent workflow action conflict",
+                Detail = exception.Message
+            });
+        }
         catch (UnauthorizedAccessException)
         {
             return Forbid();
