@@ -14,16 +14,26 @@ public class WorkflowUnitOfWork : IWorkflowUnitOfWork
     public async Task SaveChangesAsync(CancellationToken cancellationToken)
     {
         try { await _dbContext.SaveChangesAsync(cancellationToken); }
+        catch (DbUpdateConcurrencyException exception)
+        {
+            DetachPendingChanges();
+            throw new Workflow.Application.Services.WorkflowEngine.WorkflowActionConcurrencyException(exception);
+        }
         catch (DbUpdateException exception) when (IsIdempotencyViolation(exception))
         {
-            foreach (var entry in _dbContext.ChangeTracker.Entries()
-                         .Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
-                         .ToArray())
-                entry.State = EntityState.Detached;
+            DetachPendingChanges();
             if (IsConstraintViolation(exception, ActionIndexName))
                 throw new Workflow.Application.Services.WorkflowEngine.WorkflowActionExecutionIdempotencyRaceException(exception);
             throw new WorkflowInstanceIdempotencyRaceException(exception);
         }
+    }
+
+    private void DetachPendingChanges()
+    {
+        foreach (var entry in _dbContext.ChangeTracker.Entries()
+                     .Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+                     .ToArray())
+            entry.State = EntityState.Detached;
     }
     private static bool IsIdempotencyViolation(Exception exception) =>
         IsConstraintViolation(exception, IndexName) || IsConstraintViolation(exception, ActionIndexName);
