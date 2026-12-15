@@ -106,6 +106,11 @@ namespace WorkflowEngine.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<string>("BusinessType").IsRequired().HasMaxLength(100).HasColumnType("nvarchar(100)");
                     b.Property<string>("BusinessReference").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
                     b.Property<string>("DocumentId").HasMaxLength(200).HasColumnType("nvarchar(200)");
