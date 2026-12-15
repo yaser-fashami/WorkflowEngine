@@ -51,6 +51,31 @@ internal sealed class ConcurrentLedgerReadBarrier(int expectedReaders) : DbComma
     }
 }
 
+
+internal sealed class ConcurrentWorkflowInstanceReadBarrier(int expectedReaders) : DbCommandInterceptor
+{
+    private readonly TaskCompletionSource<bool> _allReadersReady =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _readerCount;
+
+    public override async ValueTask<DbDataReader> ReaderExecutedAsync(
+        DbCommand command,
+        CommandExecutedEventData eventData,
+        DbDataReader result,
+        CancellationToken cancellationToken = default)
+    {
+        if (command.CommandText.Contains("WorkflowInstances", StringComparison.OrdinalIgnoreCase) &&
+            command.CommandText.TrimStart().StartsWith("SELECT", StringComparison.OrdinalIgnoreCase))
+        {
+            if (Interlocked.Increment(ref _readerCount) == expectedReaders)
+                _allReadersReady.TrySetResult(true);
+
+            await _allReadersReady.Task.WaitAsync(cancellationToken);
+        }
+
+        return result;
+    }
+}
 public sealed class WorkflowActionIdempotencySqlServerTests
 {
     [SqlServerFact]
@@ -257,6 +282,119 @@ public sealed class WorkflowActionIdempotencySqlServerTests
             var persistedTask = await verificationContext.WorkflowTasks
                 .SingleAsync(x => x.Id == taskId);
             Assert.Equal(WorkflowTaskStatus.Completed, persistedTask.Status);
+        }
+        finally
+        {
+            await DropDatabaseAsync(masterConnectionString, databaseName);
+        }
+    }
+
+    [SqlServerFact]
+    public async Task ExecuteActionAsync_ConcurrentRequestsWithDifferentActionRequestIds_OnlyOneCommits()
+    {
+        var serverConnectionString =
+            Environment.GetEnvironmentVariable("WORKFLOWENGINE_TEST_SQLSERVER")
+            ?? throw new InvalidOperationException("WORKFLOWENGINE_TEST_SQLSERVER is not configured.");
+
+        var databaseName = $"WorkflowEngine_Integration_{Guid.NewGuid():N}";
+        var masterConnectionString = new SqlConnectionStringBuilder(serverConnectionString)
+        {
+            InitialCatalog = "master"
+        }.ConnectionString;
+
+        await CreateDatabaseAsync(masterConnectionString, databaseName);
+
+        try
+        {
+            var databaseConnectionString = new SqlConnectionStringBuilder(serverConnectionString)
+            {
+                InitialCatalog = databaseName
+            }.ConnectionString;
+            var seedOptions = new DbContextOptionsBuilder<WorkflowDbContext>()
+                .UseSqlServer(databaseConnectionString)
+                .Options;
+
+            var actorId = Guid.NewGuid();
+            Guid workflowInstanceId;
+            Guid taskId;
+            int outboxCountBeforeAction;
+
+            await using (var seedContext = new WorkflowDbContext(seedOptions))
+            {
+                await seedContext.Database.MigrateAsync();
+                var definition = CreateApprovalWorkflow(actorId);
+                seedContext.WorkflowDefinitions.Add(definition);
+                await seedContext.SaveChangesAsync();
+
+                var engine = CreateEngine(seedContext);
+                var started = await engine.StartAsync(
+                    new StartWorkflowCommand
+                    {
+                        WorkflowDefinitionCode = definition.Code,
+                        StartedByService = "integration-tests",
+                        BusinessType = "IntegrationTest",
+                        BusinessReference = Guid.NewGuid().ToString("N"),
+                        CorrelationId = Guid.NewGuid().ToString("N"),
+                        IdempotencyKey = Guid.NewGuid().ToString("N"),
+                        ContractSchemaVersion = 1,
+                        Input = new { }
+                    },
+                    CancellationToken.None);
+
+                workflowInstanceId = started.Id;
+                var instance = await seedContext.WorkflowInstances
+                    .Include(x => x.Tasks)
+                    .SingleAsync(x => x.Id == workflowInstanceId);
+                taskId = Assert.Single(instance.Tasks).Id;
+                outboxCountBeforeAction = await seedContext.OutboxMessages.CountAsync();
+            }
+
+            // Force both requests to observe an empty ledger and the same pre-action
+            // WorkflowInstance snapshot before either is allowed to continue.
+            var ledgerBarrier = new ConcurrentLedgerReadBarrier(expectedReaders: 2);
+            var instanceBarrier = new ConcurrentWorkflowInstanceReadBarrier(expectedReaders: 2);
+            var concurrentOptions = new DbContextOptionsBuilder<WorkflowDbContext>()
+                .UseSqlServer(databaseConnectionString)
+                .AddInterceptors(ledgerBarrier, instanceBarrier)
+                .Options;
+
+            async Task<(Guid? ResultId, Exception? Error)> ExecuteAsync(Guid actionRequestId)
+            {
+                await using var context = new WorkflowDbContext(concurrentOptions);
+                var engine = CreateEngine(context);
+                try
+                {
+                    var result = await engine.ExecuteActionAsync(
+                        new ExecuteWorkflowActionCommand(
+                            workflowInstanceId, taskId, "Approve", actorId, actionRequestId),
+                        CancellationToken.None);
+                    return (result.Id, null);
+                }
+                catch (Exception exception)
+                {
+                    return (null, exception);
+                }
+            }
+
+            var outcomes = await Task.WhenAll(
+                ExecuteAsync(Guid.NewGuid()),
+                ExecuteAsync(Guid.NewGuid()));
+
+            Assert.Single(outcomes.Where(x => x.ResultId.HasValue));
+            var rejectedOutcome = Assert.Single(outcomes.Where(x => x.Error is not null));
+            Assert.IsType<WorkflowActionConcurrencyException>(rejectedOutcome.Error);
+
+            await using var verificationContext = new WorkflowDbContext(seedOptions);
+            Assert.Equal(1, await verificationContext.WorkflowActionExecutions.CountAsync(
+                x => x.WorkflowInstanceId == workflowInstanceId));
+            Assert.Equal(outboxCountBeforeAction + 1,
+                await verificationContext.OutboxMessages.CountAsync());
+
+            var persistedTask = await verificationContext.WorkflowTasks.SingleAsync(x => x.Id == taskId);
+            Assert.Equal(WorkflowTaskStatus.Completed, persistedTask.Status);
+            var persistedInstance = await verificationContext.WorkflowInstances
+                .SingleAsync(x => x.Id == workflowInstanceId);
+            Assert.Equal(WorkflowInstanceStatus.Completed, persistedInstance.Status);
         }
         finally
         {
